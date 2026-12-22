@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
+    inputs:
+      official_only:
+        description: '仅输出 Cloudflare 官方段（true/false，默认 true）'
+        required: false
+        default: 'true'
+        type: string
 
 concurrency:
   group: best-cf-main-push
@@ -32,6 +38,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Collect public IPv4 addresses
+        env:
+          OFFICIAL_ONLY: ${{ inputs.official_only || vars.OFFICIAL_ONLY || 'true' }}
         run: python scripts/best-cf-ipv4-collector.py
 
       - name: Validate generated pool

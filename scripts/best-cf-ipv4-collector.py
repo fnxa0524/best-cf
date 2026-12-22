@@ -53,6 +53,9 @@ CF_FALLBACK_CIDRS: tuple[str, ...] = (
 )
 
 PORT: str = '443'
+# 默认仅输出 Cloudflare 官方段（可通过环境变量 OFFICIAL_ONLY=false 一键恢复官方8+反代20分桶）。
+OFFICIAL_ONLY_DEFAULT: bool = True
+OFFICIAL_ONLY_QUOTA: int = 28
 # 官方段与第三方反代分桶配额（合计上限 28，精简至 20-30 条区间）；全局同 /24 仅保留一条。
 OFFICIAL_QUOTA: int = 8
 REGION_CN: dict[str, str] = {
@@ -262,13 +265,22 @@ def round_robin_by_source(
     return interleaved
 
 
+def is_official_only(value: str | None = None) -> bool:
+    """Return True when OFFICIAL_ONLY mode is enabled (default True)."""
+    raw = os.environ.get('OFFICIAL_ONLY') if value is None else value
+    if raw is None or not raw.strip():
+        return OFFICIAL_ONLY_DEFAULT
+    return raw.strip().lower() not in {'0', 'false', 'no', 'off'}
+
+
 def apply_region_quota(
     locations: dict[str, str],
     official_ips: set[str] | None = None,
     sources: dict[str, str] | None = None,
-    official_quota: int = OFFICIAL_QUOTA,
+    official_quota: int | None = None,
+    official_only: bool = False,
 ) -> dict[str, str]:
-    """Select official CF bucket + per-region proxy buckets with global /24 dedup.
+    """Select official CF bucket (+ optional per-region proxy buckets) with global /24 dedup.
 
     Candidates inside each bucket are interleaved round-robin by source (non-
     bestcf.pages.dev sources prioritized) so no single aggregator dominates.
@@ -278,13 +290,18 @@ def apply_region_quota(
     selected: dict[str, str] = {}
     used_24: set[str] = set()
     official_set = official_ips or set()
+    quota_official = (
+        official_quota
+        if official_quota is not None
+        else (OFFICIAL_ONLY_QUOTA if official_only else OFFICIAL_QUOTA)
+    )
 
     # 1. 官方 Cloudflare 段分桶（不依赖 ipinfo 地区，优先保证官方段占比）。
-    if official_set and official_quota > 0:
+    if official_set and quota_official > 0:
         official_candidates = [ip for ip in locations if ip in official_set]
         picked = 0
         for ip in round_robin_by_source(official_candidates, locations, sources):
-            if picked >= official_quota:
+            if picked >= quota_official:
                 break
             prefix24 = ip.rsplit('.', 1)[0]
             if prefix24 in used_24:
@@ -292,6 +309,9 @@ def apply_region_quota(
             used_24.add(prefix24)
             selected[ip] = locations[ip]
             picked += 1
+
+    if official_only:
+        return selected
 
     # 2. 第三方反代地区分桶。
     for region, quota in REGION_QUOTA.items():
@@ -367,15 +387,18 @@ def write_output(
     locations: dict[str, str],
     official_ips: set[str] | None = None,
     sources: dict[str, str] | None = None,
+    official_only: bool | None = None,
 ) -> dict[str, str]:
     """Write a stable, atomically replaced compatible output file."""
     if not locations:
         raise ValueError('refuse_to_replace_output_with_empty_pool')
 
+    use_official_only = is_official_only() if official_only is None else official_only
     selected = apply_region_quota(
         locations,
         official_ips=official_ips,
         sources=sources,
+        official_only=use_official_only,
     )
     if not selected:
         raise ValueError('refuse_to_replace_output_with_empty_pool')
@@ -393,7 +416,9 @@ def write_output(
 
 def main() -> int:
     """Collect, probe, enrich, bucket, and atomically write the address pool."""
-    print('Collecting Cloudflare IPs...\n')
+    official_only = is_official_only()
+    mode = f'official-only (quota={OFFICIAL_ONLY_QUOTA})' if official_only else f'official+proxy (official={OFFICIAL_QUOTA}, proxy={sum(REGION_QUOTA.values())})'
+    print(f'Collecting Cloudflare IPs... [OFFICIAL_ONLY={str(official_only).lower()}, mode={mode}]\n')
     session = _session()
     try:
         all_ips = collect_ips(session)
@@ -425,18 +450,25 @@ def main() -> int:
 
     print('Probing alive Cloudflare endpoints (TLS 443 /cdn-cgi/trace)...')
     alive_official = probe_alive_ips(official_candidates)
-    alive_proxy = probe_alive_ips(proxy_candidates)
-    print(
-        f'Alive official: {len(alive_official)}/{len(official_candidates)}; '
-        f'Alive proxy: {len(alive_proxy)}/{len(proxy_candidates)}'
-    )
+    if official_only:
+        alive_proxy: set[str] = set()
+        print(
+            f'Alive official: {len(alive_official)}/{len(official_candidates)}; '
+            'OFFICIAL_ONLY=true -> skipping proxy probing and geo lookup'
+        )
+    else:
+        alive_proxy = probe_alive_ips(proxy_candidates)
+        print(
+            f'Alive official: {len(alive_official)}/{len(official_candidates)}; '
+            f'Alive proxy: {len(alive_proxy)}/{len(proxy_candidates)}'
+        )
 
     labeled: dict[str, str] = {}
     for ip in alive_official:
         src = global_ips.get(ip, '')
         labeled[ip] = f'美国-官方-{src}' if src else '美国-官方'
 
-    if alive_proxy:
+    if not official_only and alive_proxy:
         print('Querying regions for alive proxy IPs (ipinfo -> country.is fallback)...')
         proxy_locations = enrich_locations(alive_proxy, max_workers=8)
         for ip, code in proxy_locations.items():
@@ -452,6 +484,7 @@ def main() -> int:
         labeled,
         official_ips=alive_official,
         sources=global_ips,
+        official_only=official_only,
     )
     official_written = sum(1 for ip in selected if ip in alive_official)
     print(

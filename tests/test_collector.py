@@ -235,6 +235,123 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(address.version, 4)
             self.assertTrue(address.is_global)
 
+    def test_official_only_quota_target_25_to_30(self):
+        self.assertGreaterEqual(COLLECTOR.OFFICIAL_ONLY_QUOTA, 25)
+        self.assertLessEqual(COLLECTOR.OFFICIAL_ONLY_QUOTA, 30)
+
+    def test_is_official_only_env_parsing(self):
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertTrue(COLLECTOR.is_official_only())
+        for val in ('', '   ', 'true', 'TRUE', '1', 'yes', 'on'):
+            with patch.dict('os.environ', {'OFFICIAL_ONLY': val}, clear=True):
+                self.assertTrue(COLLECTOR.is_official_only(), f'failed for {val!r}')
+        for val in ('false', 'FALSE', '0', 'no', 'off', ' Off '):
+            with patch.dict('os.environ', {'OFFICIAL_ONLY': val}, clear=True):
+                self.assertFalse(COLLECTOR.is_official_only(), f'failed for {val!r}')
+
+    def test_official_only_excludes_proxies_dedups_slash24_and_caps_at_quota(self):
+        official = set()
+        locations = {}
+        sources = {}
+        # 构造超过 OFFICIAL_ONLY_QUOTA (28) 个官方 IP，包含同 /24 重复与多个来源
+        for i in range(1, 20):
+            ip_a = f'104.16.{i}.1'
+            ip_a_dup = f'104.16.{i}.2'
+            ip_b = f'172.64.{i}.1'
+            official.update((ip_a, ip_a_dup, ip_b))
+            locations[ip_a] = '美国-官方-麒麟'
+            locations[ip_a_dup] = '美国-官方-天诚'
+            locations[ip_b] = '美国-官方-vvHan'
+            sources[ip_a] = '麒麟'
+            sources[ip_a_dup] = '天诚'
+            sources[ip_b] = 'vvHan'
+        # 混入反代候选，应全部排除
+        for proxy_ip, label in (
+            ('8.35.1.1', '日本-天诚'),
+            ('8.39.1.1', '新加坡-心意堂'),
+            ('45.221.115.20', '香港-CM'),
+        ):
+            locations[proxy_ip] = label
+            sources[proxy_ip] = label.split('-')[-1]
+
+        result = COLLECTOR.apply_region_quota(
+            locations,
+            official_ips=official,
+            sources=sources,
+            official_only=True,
+        )
+        self.assertEqual(len(result), COLLECTOR.OFFICIAL_ONLY_QUOTA)
+        self.assertTrue(all(ip in official for ip in result))
+        self.assertEqual(len({ip.rsplit('.', 1)[0] for ip in result}), len(result))
+        # 验证来源均衡：麒麟与 vvHan 均应被轮询选中
+        selected_sources = {sources[ip] for ip in result}
+        self.assertIn('麒麟', selected_sources)
+        self.assertIn('vvHan', selected_sources)
+
+    def test_official_only_false_restores_dual_bucket_behavior(self):
+        official = {f'104.16.{i}.1' for i in range(1, 15)}
+        locations = {ip: '美国-官方-麒麟' for ip in official}
+        locations['8.35.1.1'] = '日本-天诚'
+        locations['8.39.1.1'] = '新加坡-心意堂'
+        result = COLLECTOR.apply_region_quota(
+            locations,
+            official_ips=official,
+            official_only=False,
+        )
+        official_count = sum(1 for ip in result if ip in official)
+        self.assertEqual(official_count, COLLECTOR.OFFICIAL_QUOTA)
+        self.assertIn('8.35.1.1', result)
+        self.assertIn('8.39.1.1', result)
+
+    def test_main_official_only_skips_proxy_probe_and_geo_lookup(self):
+        fake_ips = {
+            '104.16.1.1': '麒麟',
+            '8.35.1.1': '天诚',
+        }
+        cf_nets = COLLECTOR.load_cf_networks(session=None)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            out_path = Path(temp_dir) / 'best-cf-ipv4.txt'
+            with (
+                patch.dict('os.environ', {}, clear=True),
+                patch.object(COLLECTOR, 'OUTPUT_FILE', out_path),
+                patch.object(COLLECTOR, 'collect_ips', return_value=fake_ips),
+                patch.object(COLLECTOR, 'load_cf_networks', return_value=cf_nets),
+                patch.object(COLLECTOR, 'probe_alive_ips', side_effect=lambda ips: set(ips)) as mock_probe,
+                patch.object(COLLECTOR, 'enrich_locations', return_value={'8.35.1.1': 'JP'}) as mock_enrich,
+            ):
+                rc = COLLECTOR.main()
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_probe.call_count, 1)
+            self.assertEqual(mock_probe.call_args[0][0], {'104.16.1.1'})
+            mock_enrich.assert_not_called()
+            content = out_path.read_text(encoding='utf-8')
+            self.assertIn('104.16.1.1:443#美国-官方-麒麟', content)
+            self.assertNotIn('8.35.1.1', content)
+
+    def test_main_official_only_false_probes_proxy_and_queries_geo(self):
+        fake_ips = {
+            '104.16.1.1': '麒麟',
+            '8.35.1.1': '天诚',
+        }
+        cf_nets = COLLECTOR.load_cf_networks(session=None)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            out_path = Path(temp_dir) / 'best-cf-ipv4.txt'
+            with (
+                patch.dict('os.environ', {'OFFICIAL_ONLY': 'false'}, clear=True),
+                patch.object(COLLECTOR, 'OUTPUT_FILE', out_path),
+                patch.object(COLLECTOR, 'collect_ips', return_value=fake_ips),
+                patch.object(COLLECTOR, 'load_cf_networks', return_value=cf_nets),
+                patch.object(COLLECTOR, 'probe_alive_ips', side_effect=lambda ips: set(ips)) as mock_probe,
+                patch.object(COLLECTOR, 'enrich_locations', return_value={'8.35.1.1': 'JP'}) as mock_enrich,
+            ):
+                rc = COLLECTOR.main()
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_probe.call_count, 2)
+            mock_enrich.assert_called_once()
+            content = out_path.read_text(encoding='utf-8')
+            self.assertIn('104.16.1.1:443#美国-官方-麒麟', content)
+            self.assertIn('8.35.1.1:443#日本-天诚', content)
+
 
 if __name__ == '__main__':
     unittest.main()

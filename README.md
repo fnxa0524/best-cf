@@ -34,11 +34,14 @@ IPv4:443#国家代码
 
 时间使用北京时间。每个 IPv4 只保留一次，端口统一为 443。
 
-采集方式：依次获取 15 个公开来源（4 个老牌网站 + 7 个 `bestcf.pages.dev` 清单 + 4 个 GitHub 源）的原始网页、JSON 或文本，用 IPv4 正则提取公网候选地址并去重，先通过 TLS 443 `/cdn-cgi/trace` 测活（确认返回 `colo=`），再按 **Cloudflare 官方段 / 第三方反代分桶** 筛选：
+采集方式：依次获取 15 个公开来源（4 个老牌网站 + 7 个 `bestcf.pages.dev` 清单 + 4 个 GitHub 源，反代源保留在 `SOURCES` 中不动）的原始网页、JSON 或文本，用 IPv4 正则提取公网候选地址并去重，通过环境变量开关 **`OFFICIAL_ONLY`** 控制输出范围（默认 `true`）：
 
-- **官方段桶（配额 8）**：匹配 Cloudflare 官方 IPv4 CIDR（`https://www.cloudflare.com/ips-v4` + 内置兜底），**不调用 `ipinfo.io`**，标注 `美国-官方-来源`。
-- **反代地区桶（配额 20：日本 5 / 新加坡 4 / 香港 4 / 韩国 3 / 台湾 2 / 美国 2）**：仅对存活反代 IP 并发查询国家（`max_workers=8`，支持可选环境变量 `IPINFO_TOKEN`，`ipinfo.io` 失败/限流时降级 `api.country.is`，仍失败记 `XX` 并丢弃），标注 `地区-来源`。
-- **来源均衡与去重**：各桶内按来源轮询（独立老牌/GitHub 源优先于 `bestcf.pages.dev` 聚合源），跨桶全局同 `/24` 仅保留 1 条并顺位补位。总输出精简在 **20–28 条**，临时文件原子替换正式文件。
+- **默认模式（`OFFICIAL_ONLY=true`，仅官方段）**：只对匹配 Cloudflare 官方 IPv4 CIDR（`https://www.cloudflare.com/ips-v4` + 内置兜底）的候选执行 TLS 443 `/cdn-cgi/trace` 测活（确认返回 `colo=`），**跳过反代测活与 `ipinfo.io` / `api.country.is` 地区查询**。官方配额 **28**（目标输出 **25–28 条**），沿用标注 `美国-官方-来源`，按来源轮询（独立老牌/GitHub 源优先于 `bestcf.pages.dev` 聚合源），同 `/24` 仅保留 1 条并顺位补位。
+- **复原双桶模式（`OFFICIAL_ONLY=false`，官方 8 + 反代 20）**：恢复原有官方与反代双桶逻辑——官方段桶配额 **8**（标注 `美国-官方-来源`），反代地区桶配额 **20**（日本 5 / 新加坡 4 / 香港 4 / 韩国 3 / 台湾 2 / 美国 2，仅对存活反代 IP 并发查询国家，支持 `IPINFO_TOKEN`，`ipinfo.io` 失败/限流时降级 `api.country.is`，仍失败记 `XX` 并丢弃，标注 `地区-来源`），跨桶全局同 `/24` 仅保留 1 条。
+- **如何关闭 / 复原**：
+  - 本地运行：`OFFICIAL_ONLY=false python scripts/best-cf-ipv4-collector.py`
+  - GitHub Actions 长期复原：在仓库 `Settings → Secrets and variables → Actions → Variables` 新增变量 `OFFICIAL_ONLY` 设为 `false`
+  - GitHub Actions 单次触发：手动运行 `Update Best CF IPv4` 时将 `official_only` 输入设为 `false`
 
 自动更新：两条工作流（`update-best-cf-ipv4.yml` cron `17 */3 * * *` 与 `update.yml` cron `23 */3 * * *`，均支持手动触发）共享同一个 `concurrency.group: best-cf-main-push`（`cancel-in-progress: false`），先 `git pull --rebase` 再推送，且无变更时不提交不推送。IPv4 流水线先跑单元测试，再采集测活，用 `validate_output.py --min-count 16` 校验格式、数量、固定端口、重复项及非公网地址。
 
