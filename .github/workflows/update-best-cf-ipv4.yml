@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: update-best-cf-ipv4
+  group: best-cf-main-push
   cancel-in-progress: false
 
 permissions:

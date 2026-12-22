@@ -3,19 +3,33 @@ on:
   schedule:
     - cron: '23 */3 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: best-cf-main-push
+  cancel-in-progress: false
+
 permissions:
   contents: write
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python3 scripts/check_domains.py
-      - run: |
+      - shell: bash
+        run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add best-cf-domain.txt
-          git diff --cached --quiet || git commit -m "update best-cf-domain.txt" && git push
+          if git diff --cached --quiet; then
+            echo "No domain-pool changes"
+            exit 0
+          fi
+          git commit -m "update best-cf-domain.txt"
+          git pull --rebase
+          git push

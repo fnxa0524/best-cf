@@ -3,6 +3,9 @@ import ipaddress
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import requests
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +51,18 @@ EXPECTED_SOURCES = {
 class CollectorTests(unittest.TestCase):
     def test_sources_match_reference_commit(self):
         self.assertEqual(COLLECTOR.SOURCES, EXPECTED_SOURCES)
+
+    def test_total_quota_target_20_to_30(self):
+        total = COLLECTOR.OFFICIAL_QUOTA + sum(COLLECTOR.REGION_QUOTA.values())
+        self.assertGreaterEqual(total, 20)
+        self.assertLessEqual(total, 30)
+
+    def test_official_cf_ip_detection(self):
+        nets = COLLECTOR.load_cf_networks(session=None)
+        self.assertTrue(COLLECTOR.is_official_cf_ip('104.16.0.1', nets))
+        self.assertTrue(COLLECTOR.is_official_cf_ip('172.64.155.10', nets))
+        self.assertFalse(COLLECTOR.is_official_cf_ip('8.8.8.8', nets))
+        self.assertFalse(COLLECTOR.is_official_cf_ip('4.216.52.16', nets))
 
     def test_extracts_arbitrary_text_and_validates_ipv4(self):
         text = (
@@ -121,7 +136,6 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(
             set(result.values()), {'JP', 'SG', 'US', 'HK', 'KR', 'TW'},
         )
-        # 全局同 /24 去重：1.2.3.2 不得与 1.2.3.1 同时入选
         self.assertIn('1.2.3.1', result)
         self.assertNotIn('1.2.3.2', result)
         self.assertIn('1.2.4.1', result)
@@ -145,22 +159,50 @@ class CollectorTests(unittest.TestCase):
             '10.0.2.1': 'US',
             '10.0.2.9': 'US',
             '10.0.3.1': 'US',
-            '10.0.4.1': 'US',
-            '10.0.5.1': 'US',
         }
         result = COLLECTOR.apply_region_quota(locations)
         self.assertEqual(
             result,
-            {
-                '10.0.1.1': 'US',
-                '10.0.2.1': 'US',
-                '10.0.3.1': 'US',
-                '10.0.4.1': 'US',
-            },
+            {'10.0.1.1': 'US', '10.0.2.1': 'US'},
         )
         self.assertNotIn('10.0.1.2', result)
         self.assertNotIn('10.0.2.9', result)
-        self.assertNotIn('10.0.5.1', result)
+        self.assertNotIn('10.0.3.1', result)
+
+    def test_official_and_proxy_buckets_with_global_slash24_dedup(self):
+        official = {'104.16.1.1', '104.16.1.2', '104.16.2.1'}
+        locations = {
+            '104.16.1.1': '美国-官方-测速站',
+            '104.16.1.2': '美国-官方-天诚',
+            '104.16.2.1': '美国-官方-麒麟',
+            '104.16.1.9': '美国-天诚',  # 与官方 104.16.1.1 同 /24，应被跳过
+            '8.35.1.1': '美国-天诚',
+            '8.39.1.1': '美国-心意堂',
+        }
+        result = COLLECTOR.apply_region_quota(locations, official_ips=official)
+        self.assertIn('104.16.1.1', result)
+        self.assertIn('104.16.2.1', result)
+        self.assertNotIn('104.16.1.2', result)
+        self.assertNotIn('104.16.1.9', result)
+        self.assertIn('8.35.1.1', result)
+        self.assertIn('8.39.1.1', result)
+
+    def test_round_robin_prioritizes_non_bestcf_pages_sources(self):
+        locations = {
+            '1.0.1.1': '日本-天诚',
+            '1.0.2.1': '日本-天诚',
+            '1.0.3.1': '日本-天诚',
+            '1.0.4.1': '日本-天诚',
+            '1.0.5.1': '日本-天诚',
+            '50.0.1.1': '日本-IPDB',
+            '60.0.1.1': '日本-Gslege',
+            '70.0.1.1': '日本-心意堂',
+        }
+        result = COLLECTOR.apply_region_quota(locations)
+        self.assertEqual(len(result), 5)
+        self.assertIn('50.0.1.1', result)
+        self.assertIn('60.0.1.1', result)
+        self.assertIn('70.0.1.1', result)
 
     def test_region_quota_dedups_same_slash24_across_regions(self):
         locations = {
@@ -174,6 +216,18 @@ class CollectorTests(unittest.TestCase):
             {'1.2.3.1': 'JP', '1.2.4.1': 'SG'},
         )
         self.assertNotIn('1.2.3.2', result)
+
+    def test_query_location_falls_back_to_country_is_on_ipinfo_failure(self):
+        session = MagicMock()
+        fallback_resp = MagicMock()
+        fallback_resp.raise_for_status.return_value = None
+        fallback_resp.json.return_value = {'country': 'jp'}
+        session.get.side_effect = [
+            requests.RequestException('429'),
+            fallback_resp,
+        ]
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertEqual(COLLECTOR.query_location(session, '1.2.3.4'), 'JP')
 
     def test_all_expected_source_examples_are_global_ipv4(self):
         for ip in ('1.1.1.1', '8.8.8.8', '104.16.0.1'):
