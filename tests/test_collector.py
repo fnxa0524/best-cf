@@ -121,17 +121,59 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(
             set(result.values()), {'JP', 'SG', 'US', 'HK', 'KR', 'TW'},
         )
-        # 分散优先：同 /24 的 1.2.3.2 在配额充足时不与 1.2.3.1 同时入选
+        # 全局同 /24 去重：1.2.3.2 不得与 1.2.3.1 同时入选
         self.assertIn('1.2.3.1', result)
+        self.assertNotIn('1.2.3.2', result)
         self.assertIn('1.2.4.1', result)
 
-    def test_region_quota_backfills_when_dispersion_insufficient(self):
+    def test_region_quota_dedups_same_slash24_keeps_first(self):
         locations = {
-            f'1.2.3.{i}': 'JP' for i in range(1, 10)
+            **{f'1.2.3.{i}': 'JP' for i in range(1, 10)},
+            '45.221.115.20': '香港-天诚',
+            '45.221.115.182': '香港-天诚',
         }
         result = COLLECTOR.apply_region_quota(locations)
-        self.assertEqual(len(result), 9)
-        self.assertEqual(set(result.values()), {'JP'})
+        self.assertEqual(
+            result,
+            {'1.2.3.1': 'JP', '45.221.115.20': '香港-天诚'},
+        )
+
+    def test_region_quota_skips_same_slash24_and_backfills_next(self):
+        locations = {
+            '10.0.1.1': 'US',
+            '10.0.1.2': 'US',
+            '10.0.2.1': 'US',
+            '10.0.2.9': 'US',
+            '10.0.3.1': 'US',
+            '10.0.4.1': 'US',
+            '10.0.5.1': 'US',
+        }
+        result = COLLECTOR.apply_region_quota(locations)
+        self.assertEqual(
+            result,
+            {
+                '10.0.1.1': 'US',
+                '10.0.2.1': 'US',
+                '10.0.3.1': 'US',
+                '10.0.4.1': 'US',
+            },
+        )
+        self.assertNotIn('10.0.1.2', result)
+        self.assertNotIn('10.0.2.9', result)
+        self.assertNotIn('10.0.5.1', result)
+
+    def test_region_quota_dedups_same_slash24_across_regions(self):
+        locations = {
+            '1.2.3.1': 'JP',
+            '1.2.3.2': 'SG',
+            '1.2.4.1': 'SG',
+        }
+        result = COLLECTOR.apply_region_quota(locations)
+        self.assertEqual(
+            result,
+            {'1.2.3.1': 'JP', '1.2.4.1': 'SG'},
+        )
+        self.assertNotIn('1.2.3.2', result)
 
     def test_all_expected_source_examples_are_global_ipv4(self):
         for ip in ('1.1.1.1', '8.8.8.8', '104.16.0.1'):

@@ -38,8 +38,7 @@ SOURCES: dict[str, str] = {
 }
 
 PORT: str = '443'
-# EDT 大号地址池精简（2026-10-28）：只保留这三个地区并限量，
-# 丢弃 HK/KR/TW；同地区优先跨 /24 分散，不足时用剩余 IP 补齐。
+# 保留配额地区并限量；全局同 /24 仅保留先选中的一个，跳过时顺位补位。
 REGION_CN: dict[str, str] = {'JP': '日本', 'SG': '新加坡', 'HK': '香港', 'KR': '韩国', 'TW': '台湾', 'US': '美国'}
 REGION_QUOTA: dict[str, int] = {
     'JP': 10,
@@ -159,18 +158,19 @@ def enrich_locations(ips: set[str]) -> dict[str, str]:
 
 
 def apply_region_quota(locations: dict[str, str]) -> dict[str, str]:
-    """Keep quota regions only, per-region limits, /24 dispersion.
+    """Keep quota regions only, per-region limits, strict global /24 dedup.
 
-    For each quota region, prefer one IP per /24; if dispersion alone
-    cannot fill the quota, backfill with the remaining region IPs.
+    Across all quota regions, keep at most one IP per /24 prefix (the first
+    candidate in region/IP order). Skipped same-/24 candidates advance to the
+    next candidate to fill the region quota without backfilling duplicate /24s.
     """
     selected: dict[str, str] = {}
+    used_24: set[str] = set()
     for region, quota in REGION_QUOTA.items():
         region_ips = sorted(
             (ip for ip, country in locations.items() if country.split('-')[0] in (region, REGION_CN.get(region, region))),
             key=ipaddress.ip_address,
         )
-        used_24: set[str] = set()
         picked = 0
         for ip in region_ips:
             if picked >= quota:
@@ -179,13 +179,6 @@ def apply_region_quota(locations: dict[str, str]) -> dict[str, str]:
             if prefix24 in used_24:
                 continue
             used_24.add(prefix24)
-            selected[ip] = locations[ip]
-            picked += 1
-        for ip in region_ips:
-            if picked >= quota:
-                break
-            if ip in selected:
-                continue
             selected[ip] = locations[ip]
             picked += 1
     return selected
