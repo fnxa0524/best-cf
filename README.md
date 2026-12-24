@@ -60,21 +60,6 @@ python scripts/validate_output.py best-cf-ipv4.txt --min-count 16
 
 每 3 小时检查 `domains.txt` 中的域名是否仍解析到 Cloudflare IP 段，失效自动剔除，输出 `best-cf-domain.txt`（格式：域名:443#优选 | 域名）。工作流为 `update.yml`（cron `23 */3 * * *`，UTC），也支持手动执行，脚本为 `scripts/check_domains.py`。
 
-## 日韩家宽链式池（`vpngate-home.yaml`）
-
-```text
-https://raw.githubusercontent.com/fnxa0524/best-cf/main/vpngate-home.yaml
-```
-
-由工作流 `update-vpngate-home.yml`（cron `7,37 * * * *`，UTC，与现有工作流共享 `concurrency.group: best-cf-main-push`）运行 `scripts/vpngate-home-collector.py` 自动维护：
-
-- 从 VPN Gate 官方公开清单筛选 **JP（最多 8）/ KR（最多 4）** 显式 TCP OpenVPN 节点；
-- 经 `ip-api.com/batch` 剔除机房 IP（`hosting=true`），按住宅纯净度、TCP 测活延迟、标称速度、低会话数排序并做同 `/24` 去重；
-- 输出标准 Mihomo `proxy-provider` YAML（单 cipher 对齐 `cipher` / `data-ciphers` / `data-ciphers-fallback`，避免 Mihomo 数据黑洞），不硬编码 `dialer-proxy`（由客户端覆写注入前置）；
-- 若可用节点 `< 2` 且旧文件存在，保留旧文件不清空。
-
-> 安全提示：VPN Gate 为公开志愿者节点，仅适合非敏感流量按需切换，重要账号、密码与支付请继续走主力代理直出。
-
 ## 说明
 
-各工作流只申请 `contents: write`，不使用仓库 Secret，不部署 GitHub Pages、Cloudflare Pages 或 Worker。
+两条工作流只申请 `contents: write`，不使用仓库 Secret，不部署 GitHub Pages、Cloudflare Pages 或 Worker。
