@@ -56,9 +56,9 @@ python scripts/validate_output.py best-cf-ipv4.txt --min-count 16
 
 ## 优选域名
 
-自动维护的 Cloudflare 优选域名清单，供 edgetunnel 优选订阅汇聚使用。种子域名参考 LancelotRar/best-cf-domains，种子列表见 `domains.txt`。
+自动维护的 Cloudflare 优选域名清单，供 edgetunnel 优选订阅汇聚使用。候选池见 `domains-pool.txt`（约 370 条验证通过的 Cloudflare 前置域名；`domains.txt` 为原 18 条种子，保留备查）。
 
-每 3 小时检查 `domains.txt` 中的域名是否仍解析到 Cloudflare IP 段，失效自动剔除，输出 `best-cf-domain.txt`（格式：域名:443#优选 | 域名）。工作流为 `update.yml`（cron `23 */3 * * *`，UTC），也支持手动执行，脚本为 `scripts/check_domains.py`。
+每 3 小时对候选池全量验证（解析落 Cloudflare 官方段或 HTTPS 带 cf-ray 头）并做 TLS 握手测速，输出 `best-cf-domain.txt`：**测速最快的 10 个**（命名带延迟，如 `优选-快1-42ms`）**+ 7 条固定保留线路**（seeck 三网/电信/移动/联通、icook.hk、saas.sin.fan、nrtcfdns.zone.id，运营商优化线路不占测速名额，验证不过则不输出）。共约 17 条。测速在 GitHub Actions 机房进行，反映机房到 Cloudflare 边缘的延迟。工作流为 `update.yml`（cron `23 */3 * * *`，UTC），也支持手动执行，脚本为 `scripts/check_domains.py`。
 
 ## 说明
 
