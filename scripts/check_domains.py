@@ -103,14 +103,19 @@ def probe(domain, nets):
         cf_ips = ips[:1]
     if not cf_ips:
         return domain, None
-    return domain, tls_latency_ms(domain, cf_ips[0])
+    ms = tls_latency_ms(domain, cf_ips[0])
+    # CF-fronted but TLS probe failed (carrier lines may reject foreign
+    # probes): keep as alive with infinite latency so fixed lines stay,
+    # but it can never enter the fastest-10.
+    return domain, (ms if ms is not None else float("inf"))
 
 
 def select(results, fixed=FIXED, top_n=TOP_N):
     """results: {domain: latency_ms|None}. Return ordered output list."""
     alive = {d: ms for d, ms in results.items() if ms is not None}
     fixed_ok = [d for d in fixed if d in alive]
-    rest = sorted((d for d in alive if d not in fixed),
+    rest = sorted((d for d in alive
+                   if d not in fixed and alive[d] != float("inf")),
                   key=lambda d: alive[d])[:top_n]
     return fixed_ok, rest
 
