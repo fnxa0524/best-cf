@@ -1,10 +1,1 @@
-cf.xreak.top:443#本地快1-27.05Mbps-98.37ms
-p.etime.vip:443#本地快2-26.50Mbps-96.40ms
-www.bangbenjiaju.com:443#本地快3-26.51Mbps-94.34ms
-www.akasantech.com:443#本地快4-25.83Mbps-93.46ms
-www.broadcom.com:443#本地快5-27.05Mbps-92.53ms
-funko.com:443#本地快6-26.90Mbps-93.04ms
-www.swowd.com:443#本地快7-25.72Mbps-93.57ms
-cf.vvhan.com:443#本地快8-26.58Mbps-90.06ms
-www.blibli.com:443#本地快9-26.52Mbps-91.80ms
-www.wto.org:443#本地快10-26.59Mbps-88.52ms
+sourceforge.net:443#本地快1-LOCAL26.38Mbps30.70ms
