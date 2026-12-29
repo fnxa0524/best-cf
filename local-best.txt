@@ -1,0 +1,10 @@
+www.sage.com:443#本地快1-LOCAL 22.59 Mbps 95.83 ms
+www.sloomb.com:443#本地快2-LOCAL 23.16 Mbps 94.20 ms
+www.crazygames.fr:443#本地快3-LOCAL 22.62 Mbps 94.98 ms
+www.blibli.com:443#本地快4-LOCAL 22.40 Mbps 93.54 ms
+kickstarter.com:443#本地快5-LOCAL 21.81 Mbps 94.71 ms
+www.mfyx.cn:443#本地快6-LOCAL 21.49 Mbps 93.93 ms
+www.deepl.com:443#本地快7-LOCAL 22.61 Mbps 91.75 ms
+cfip-ct.stoeaves.us.ci:443#本地快8-LOCAL 21.92 Mbps 91.98 ms
+mail.notion.com:443#本地快9-LOCAL 22.52 Mbps 91.73 ms
+www.dbs.com.sg:443#本地快10-LOCAL 23.46 Mbps 87.24 ms
