@@ -11,6 +11,7 @@ out=[]
 for i,l in enumerate(lines,1):
     hostport=l.split('#')[0]
     extra=l.split('#',1)[1] if '#' in l else ''
+    extra=extra.replace(' ','')
     out.append(f"{hostport}#本地快{i}-{extra}")
 open('local-best.txt','w').write("\n".join(out)+"\n")
 print("\n".join(out))
