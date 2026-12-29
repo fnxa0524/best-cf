@@ -185,7 +185,7 @@
     "_comment_IP_RISK_TIMEOUT": "IP 风险查询 API 读取超时（秒）",
     "DNS_UPDATE_TARGET_COUNT": 15,
     "_comment_DNS_UPDATE_TARGET_COUNT": "DNS 更新时写入的最大 IP 数量，独立于筛选模式",
-    "BANDWIDTH_SIZE_MB": 5.0,
+    "BANDWIDTH_SIZE_MB": 20.0,
     "_comment_BANDWIDTH_SIZE_MB": "带宽测速下载文件大小（MB）",
     "BANDWIDTH_NODE_INTERVAL": 0,
     "_comment_BANDWIDTH_NODE_INTERVAL": "相邻两个节点带宽测速之间的间隔（秒）",
