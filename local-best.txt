@@ -1,10 +1,7 @@
-idc.urkeji.com:443#本地快1-36.26Mbps-556.39ms
-cdn.ddeed.de:443#本地快2-37.15Mbps-551.08ms
-hy.aaw.qzz.io:443#本地快3-30.10Mbps-561.42ms
-www.giannidelprete.it:443#本地快4-42.15Mbps-519.05ms
-smapi.xystem138.com:443#本地快5-29.92Mbps-557.66ms
-101yaoye.com:443#本地快6-27.86Mbps-546.85ms
-totoro.im:443#本地快7-32.95Mbps-496.13ms
-www.vastnovel.com:443#本地快8-35.37Mbps-468.14ms
-www.dg22.top:443#本地快9-31.90Mbps-556.80ms
-cfip-ct.stoeaves.us.ci:443#本地快10-32.85Mbps-430.45ms
+p.etime.vip:443#本地快1-LOCAL27.10Mbps101.79ms
+www.zendesk.com:443#本地快2-LOCAL26.57Mbps96.17ms
+spring.io:443#本地快3-LOCAL26.60Mbps97.71ms
+www.carousell.sg:443#本地快4-LOCAL25.55Mbps91.61ms
+www.deepl.com:443#本地快5-LOCAL26.33Mbps90.82ms
+104.18.39.78:443#本地快6-US26.59Mbps87.81ms
+104.18.40.189:443#本地快7-US26.71Mbps79.10ms
