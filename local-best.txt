@@ -1,7 +1,10 @@
-p.etime.vip:443#优选域名1
-www.zendesk.com:443#优选域名2
-spring.io:443#优选域名3
-www.carousell.sg:443#优选域名4
-www.deepl.com:443#优选域名5
-104.18.39.78:443#优选IP6
-104.18.40.189:443#优选IP7
+www.zendesk.com:443#本地快1-LOCAL26.61Mbps99.13ms
+www.mlkj888.com:443#本地快2-LOCAL26.43Mbps97.16ms
+www.deepl.com:443#本地快3-LOCAL26.93Mbps97.34ms
+spring.io:443#本地快4-LOCAL25.56Mbps98.74ms
+coreweave.com:443#本地快5-LOCAL26.92Mbps96.23ms
+academy.7shifts.com:443#本地快6-LOCAL26.68Mbps97.24ms
+funko.com:443#本地快7-LOCAL26.97Mbps95.54ms
+p.etime.vip:443#本地快8-LOCAL26.00Mbps96.72ms
+www.dbs.com.sg:443#本地快9-LOCAL26.80Mbps96.07ms
+www.sage.com:443#本地快10-LOCAL26.70Mbps87.60ms
