@@ -6,13 +6,15 @@ apk add --no-cache python3 py3-requests py3-aiohttp curl >/dev/null 2>&1 || pip 
 python3 main.py
 # 输出改名对齐 EDT 格式 host:443#本地快N-速度
 python3 - <<'PY'
+import re
 lines=[l.strip() for l in open('local-best.txt') if l.strip()]
 out=[]
 for i,l in enumerate(lines,1):
     hostport=l.split('#')[0]
     extra=l.split('#',1)[1] if '#' in l else ''
-    extra=extra.replace(' ','')
-    out.append(f"{hostport}#本地快{i}-{extra}")
+    m=re.search(r'([\d.]+)\s*Mbps\s*([\d.]+)\s*ms',extra)
+    name=f"优选{i}-{float(m.group(1)):.0f}Mbps-{float(m.group(2)):.0f}ms" if m else f"优选{i}"
+    out.append(f"{hostport}#{name}")
 open('local-best.txt','w').write("\n".join(out)+"\n")
 print("\n".join(out))
 PY
