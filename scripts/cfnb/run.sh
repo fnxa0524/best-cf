@@ -13,7 +13,8 @@ for i,l in enumerate(lines,1):
     hostport=l.split('#')[0]
     extra=l.split('#',1)[1] if '#' in l else ''
     m=re.search(r'([\d.]+)\s*Mbps\s*([\d.]+)\s*ms',extra)
-    name=f"优选{i}-{float(m.group(1)):.0f}Mbps-{float(m.group(2)):.0f}ms" if m else f"优选{i}"
+    kind='IP' if re.fullmatch(r'[\d.]+',hostport.split(':')[0]) else '域名'
+    name=f"优选{kind}{i}-{float(m.group(1)):.0f}Mbps-{float(m.group(2)):.0f}ms" if m else f"优选{kind}{i}"
     out.append(f"{hostport}#{name}")
 open('local-best.txt','w').write("\n".join(out)+"\n")
 print("\n".join(out))
