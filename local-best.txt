@@ -1,7 +1,7 @@
-p.etime.vip:443#优选1
-www.zendesk.com:443#优选2
-spring.io:443#优选3
-www.carousell.sg:443#优选4
-www.deepl.com:443#优选5
-104.18.39.78:443#优选6
-104.18.40.189:443#优选7
+p.etime.vip:443#优选域名1
+www.zendesk.com:443#优选域名2
+spring.io:443#优选域名3
+www.carousell.sg:443#优选域名4
+www.deepl.com:443#优选域名5
+104.18.39.78:443#优选IP6
+104.18.40.189:443#优选IP7
